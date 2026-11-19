@@ -99,10 +99,19 @@ services:
   datanode:
     <<: *hadoop
     hostname: datanode
-    command: ["hdfs", "datanode"]
+    # WebHDFS redirige lectures et écritures vers datanode.localhost:9864.
+    # de téléchargement de l'interface HDFS s'ouvrent sans modifier le fichier hosts. Dans le réseau Compose, l'alias
+    # ci-dessous fait pointer ce même nom vers le conteneur, pour Airflow. Le port hôte doit donc rester 9864.
+    command: ["hdfs", "datanode", "-D", "dfs.datanode.hostname=datanode.localhost"]
     environment:
       HDFS_DATANODE_OPTS: -Xmx256m
     mem_limit: 768m
+    networks:
+      reseau_hdfs:
+        aliases:
+          - datanode.localhost
+    ports:
+      - "127.0.0.1:9864:9864"
     volumes:
       - hdfs_data:/hadoop/dfs/data
     healthcheck:
