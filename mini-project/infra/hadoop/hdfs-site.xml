@@ -26,9 +26,10 @@
     <name>dfs.namenode.datanode.registration.ip-hostname-check</name>
     <value>false</value>
   </property>
-  <!-- WebHDFS redirige les écritures vers ce nom, connu dans le réseau Compose -->
+  <!-- WebHDFS redirige lectures et écritures vers ce nom : alias du conteneur dans le réseau Compose,
+       et 127.0.0.1 pour les navigateurs de la machine (*.localhost), sans modifier le fichier hosts -->
   <property>
     <name>dfs.datanode.hostname</name>
-    <value>datanode</value>
+    <value>datanode.localhost</value>
   </property>
 </configuration>

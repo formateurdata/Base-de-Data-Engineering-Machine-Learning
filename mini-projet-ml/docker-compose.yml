@@ -1,0 +1,54 @@
+# Serveur ZenML open source en conteneur, avec sa base MySQL.
+# Le serveur garde les métadonnées (pipelines, runs, artefacts, modèles) et sert le dashboard.
+# Les pipelines tournent toujours sur la machine : seul le client `zenml` s'y connecte.
+name: zenml_titanic
+
+services:
+  # Base des métadonnées ZenML. Les données restent dans le volume nommé mysql_data.
+  mysql:
+    image: mysql:8.4
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?complétez .env à partir de .env.example}
+      MYSQL_DATABASE: zenml
+      MYSQL_USER: zenml
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:?complétez .env à partir de .env.example}
+    volumes:
+      - mysql_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -u zenml -p\"$$MYSQL_PASSWORD\" --silent"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 20s
+    restart: unless-stopped
+
+  # Serveur ZenML et dashboard, sur http://localhost:8080
+  zenml:
+    # Même version que le client déclaré dans le pyproject.toml : client et serveur doivent concorder.
+    image: zenmldocker/zenml-server:0.98.0
+    # L'image n'est publiée que pour amd64 : sur un Mac Apple Silicon, Docker l'émule.
+    platform: linux/amd64
+    depends_on:
+      mysql:
+        condition: service_healthy
+    environment:
+      ZENML_STORE_URL: mysql://zenml:${MYSQL_PASSWORD}@mysql:3306/zenml
+      # Crée le compte administrateur au premier démarrage, sans passer par l'écran d'accueil.
+      ZENML_SERVER_AUTO_ACTIVATE: "1"
+      ZENML_DEFAULT_USER_NAME: ${ZENML_USER:-admin}
+      ZENML_DEFAULT_USER_PASSWORD: ${ZENML_PASSWORD:?complétez .env à partir de .env.example}
+      # Clé de signature des sessions, fixée pour qu'un redémarrage ne déconnecte pas les clients.
+      ZENML_SERVER_JWT_SECRET_KEY: ${ZENML_JWT_SECRET:?complétez .env à partir de .env.example}
+      ZENML_ANALYTICS_OPT_IN: "false"
+    ports:
+      - "127.0.0.1:8080:8080"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/health')"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 60s
+    restart: unless-stopped
+
+volumes:
+  mysql_data:
