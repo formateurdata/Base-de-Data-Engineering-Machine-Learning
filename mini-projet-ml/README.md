@@ -16,13 +16,25 @@ Ce guide est écrit pour Windows 10 ou 11 (64 bits). Toutes les commandes se tap
 
 ## 1. Préparer l'environnement Docker
 
-### 1.1 Installer Docker Desktop
+### 1.1 Installer WSL et Docker Desktop
 
-1. Installer [Docker Desktop pour Windows](https://docs.docker.com/desktop/setup/install/windows-install/)
+1. Installer WSL, dont Docker Desktop a besoin et que son installeur n'installe pas. Ouvrir
+   PowerShell **en administrateur** (clic droit sur PowerShell, *Exécuter en tant
+   qu'administrateur*), puis :
+
+```powershell
+wsl --install --no-distribution
+```
+
+   Redémarrer le PC à la fin. Si `wsl --version` affiche déjà un numéro de version, WSL est
+   installé : passer à l'étape suivante.
+
+2. Installer [Docker Desktop pour Windows](https://docs.docker.com/desktop/setup/install/windows-install/)
    et garder l'option **WSL 2** proposée à l'installation. Redémarrer si l'installeur le
    demande.
-2. Lancer Docker Desktop et attendre que la barre du bas affiche *Engine running*.
-3. Vérifier dans PowerShell :
+3. Lancer Docker Desktop depuis le menu Démarrer et attendre que la barre du bas affiche
+   *Engine running*.
+4. Vérifier dans un PowerShell normal :
 
 ```powershell
 docker --version
@@ -79,30 +91,38 @@ Ouvrez http://127.0.0.1:8080 dans le navigateur et connectez-vous avec `ZENML_US
 
 ```powershell
 docker compose stop      # arrête les conteneurs, garde les données
-docker compose up -d     # relance (à refaire après un redémarrage du PC)
+docker compose up -d     # relance (après un redémarrage du PC, lancer d'abord Docker Desktop)
 docker compose down -v   # supprime les conteneurs ET le volume : la base repart de zéro
 ```
 
 ## 2. Préparer l'environnement Python
 
 Les dépendances sont celles du module : elles sont déclarées dans le `pyproject.toml` et le
-`uv.lock` à la racine du dépôt, et gérées avec [uv](https://docs.astral.sh/uv/). Le projet a
-été testé avec Python 3.13 et ZenML 0.98.0.
+`uv.lock` à la racine du dépôt, et gérées avec [uv](https://docs.astral.sh/uv/). Le projet
+utilise Python 3.13 et ZenML 0.98.0.
 
-1. Installer uv, puis fermer et rouvrir PowerShell :
+1. Installer uv :
 
 ```powershell
 powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"
+```
+
+2. **Fermer PowerShell et en ouvrir un nouveau** : la commande `uv` n'est connue que des
+   fenêtres ouvertes après l'installation. Vérifier ensuite :
+
+```powershell
 uv --version
 ```
 
-2. Installer les dépendances, depuis la **racine du dépôt** :
+3. Installer les dépendances, depuis la **racine du dépôt** :
 
 ```powershell
 uv sync    # crée .venv à la racine et installe les versions exactes de uv.lock
 ```
 
-uv télécharge lui-même Python 3.13 s'il n'est pas installé.
+uv télécharge lui-même Python 3.13 s'il n'est pas installé. Le fichier `.python-version` de
+la racine fixe cette version : sans lui, uv prendrait la dernière version de Python, pour
+laquelle certaines dépendances n'ont pas encore de paquet prêt à installer sous Windows.
 
 ## 3. Connecter le client au serveur
 
@@ -208,9 +228,14 @@ ou l'une de ses variables : la commande se lance-t-elle bien depuis `mini-projet
 **`docker compose` affiche `error during connect` et `pipe/dockerDesktopLinuxEngine`.**
 Docker Desktop n'est pas lancé : ouvrez-le et attendez *Engine running*.
 
-**Docker Desktop demande d'activer WSL 2 ou la virtualisation.** Dans PowerShell lancé en
-administrateur : `wsl --install`, puis redémarrez. Si la virtualisation est désactivée,
-activez-la dans le BIOS (option *Intel VT-x* ou *AMD-V / SVM*).
+**Docker Desktop reste sur *Engine starting*, ou `wsl --version` affiche `The Windows
+Subsystem for Linux is not installed`.** WSL manque : refaites l'étape 1 de la section 1.1.
+Si `wsl --install` échoue, téléchargez le fichier `wsl.<version>.x64.msi` de la dernière
+version sur https://github.com/microsoft/WSL/releases, double-cliquez dessus, puis
+redémarrez.
+
+**Docker Desktop signale que la virtualisation est désactivée.** Activez-la dans le BIOS
+(option *Intel VT-x* ou *AMD-V / SVM*).
 
 **`docker compose up` affiche `port is already allocated` pour 8080.** Un autre programme
 utilise le port 8080. Dans `docker-compose.yml`, remplacez `"127.0.0.1:8080:8080"` par
@@ -232,6 +257,19 @@ $env:ZENML_STORE_URL = "http://127.0.0.1:8080"
 $env:ZENML_STORE_USERNAME = "admin"
 $env:ZENML_STORE_PASSWORD = "valeur de ZENML_PASSWORD dans .env"
 ```
+
+**`uv sync` échoue avec `Microsoft Visual C++ 14.0 or greater is required`.** uv a pris une
+version de Python trop récente : le fichier `.python-version` manque à la racine du dépôt.
+Depuis la racine : `uv python pin 3.13`, puis `uv sync`.
+
+**`uv` n'est pas reconnu (`The term 'uv' is not recognized`).** La fenêtre PowerShell date
+d'avant l'installation de uv : ouvrez-en une nouvelle.
+
+**Une commande `zenml` affiche `UnicodeEncodeError: 'charmap' codec can't encode`.** Sa
+sortie est redirigée vers un fichier (`>`, `Out-File`) : Python écrit alors dans l'encodage
+de Windows, qui ne connaît pas les traits des tableaux. Avant la commande :
+`$env:PYTHONIOENCODING = "utf-8"`. Dans la console, sans redirection, le problème ne se pose
+pas.
 
 **uv affiche `VIRTUAL_ENV=... does not match the project environment path .venv`.** Un autre
 environnement est activé dans le terminal (conda, ancien venv). uv l'ignore et utilise bien
